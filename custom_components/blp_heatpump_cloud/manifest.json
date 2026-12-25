@@ -1,0 +1,12 @@
+{
+  "domain": "blp_heatpump_cloud",
+  "name": "BLP Heat Pump (Cloud)",
+  "codeowners": ["@weide-git"],
+  "config_flow": true,
+  "documentation": "https://github.com/weide-git/Blaupunkt-Heatpump-Control",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/weide-git/Blaupunkt-Heatpump-Control/issues",
+  "requirements": [],
+  "version": "0.2.1"
+}
