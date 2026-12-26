@@ -38,13 +38,17 @@ class AttributeBinarySensor(BlpEntity, BinarySensorEntity):
     def __init__(self, hub: Hub, device: Device, attribute: Attribute) -> None:
         super().__init__(hub, device, attribute.name)
         self._name = attribute.name
+        # Einige Kontakte melden laut Beschreibung 0 für "aktiv".
+        self._inverted = attribute.menu.get("0", "").upper() == "YES"
         self._attr_name = attribute.title
         self._attr_entity_registry_enabled_default = attribute.enabled
 
     @property
     def is_on(self) -> bool | None:
         value = self.device.data.get(self._name)
-        return None if value is None else str(value).lower() in ("1", "true", "1.0")
+        if value is None:
+            return None
+        return (str(value).lower() in ("1", "true", "1.0")) != self._inverted
 
 
 class AlarmSensor(BlpEntity, BinarySensorEntity):

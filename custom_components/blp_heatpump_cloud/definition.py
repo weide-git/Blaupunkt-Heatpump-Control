@@ -29,6 +29,13 @@ CURATED = {
     "0x016A": "E02 Eco-Außentemperatur 2",
     "0x016B": "E03 Eco-Außentemperatur 3",
     "0x016C": "E04 Eco-Außentemperatur 4",
+    "0x016D": "E05 Eco-Außentemperatur Warmwasser 1",
+    "0x016E": "E06 Eco-Außentemperatur Warmwasser 2",
+    "0x016F": "E07 Eco-Außentemperatur Warmwasser 3",
+    "0x0170": "E08 Eco-Außentemperatur Warmwasser 4",
+    "0x0003_0": "Warmwasseranforderung",
+    "0x0002_7": "SG-Ready Signal SG",
+    "0x0002_8": "SG-Ready Signal EVU",
 }
 RETURN, FLOW = "0x000E", "0x0012"
 SETPOINTS = ("coolheat_mode", "heat_set_temp", "water_heat_set_temp", "refd_set_temp")
