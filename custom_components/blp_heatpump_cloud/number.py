@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -18,6 +18,7 @@ from .sensor import number
 
 
 def build(hub: Hub, device: Device) -> Iterable[BlpEntity]:
+    yield PollNumber(hub, device, "poll_minutes")
     if is_chico(device.definition):
         for control in NUMBERS:
             if control.name in device.data:
@@ -28,6 +29,31 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: BlpConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     add_dynamic(hass, entry, async_add_entities, build)
+
+
+class PollNumber(BlpEntity, NumberEntity):
+    """Abfrageintervall des Plugins; 0 = dauerhaft verbunden."""
+
+    _attr_name = "Abfrageintervall"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.SLIDER
+    _attr_native_min_value = 0
+    _attr_native_max_value = 15
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:timer-sync-outline"
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self) -> int:
+        return self.hub.poll_minutes
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.hub.set_poll_minutes(int(value))
+        self.async_write_ha_state()
 
 
 class ControlNumber(BlpEntity, NumberEntity):

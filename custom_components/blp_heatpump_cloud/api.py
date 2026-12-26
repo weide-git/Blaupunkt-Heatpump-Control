@@ -256,6 +256,10 @@ class CloudClient:
             self._on_update()
             await self._pause(pause)
 
+    def wake(self) -> None:
+        """Laufende Pause beenden, damit ein neues Intervall sofort gilt."""
+        self._wake.set()
+
     async def _pause(self, seconds: float) -> None:
         """Warten; ein Schreibvorgang beendet die Pause sofort."""
         if not self._writers:

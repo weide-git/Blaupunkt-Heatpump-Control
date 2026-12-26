@@ -28,6 +28,7 @@ PLATFORMS = [
 class Hub:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
+        self.entry = entry
         self.signal = f"{DOMAIN}_{entry.entry_id}"
         self._cancel = None
         self.client = CloudClient(
@@ -39,8 +40,18 @@ class Hub:
             self._schedule,
             lambda: entry.async_start_reauth(hass),
             # Wird laufend neu gelesen, Änderungen brauchen keinen Neustart.
-            lambda: 60 * entry.options.get(CONF_POLL_MINUTES, DEFAULT_POLL_MINUTES),
+            lambda: 60 * self.poll_minutes,
         )
+
+    @property
+    def poll_minutes(self) -> int:
+        return self.entry.options.get(CONF_POLL_MINUTES, DEFAULT_POLL_MINUTES)
+
+    @callback
+    def set_poll_minutes(self, minutes: int) -> None:
+        options = {**self.entry.options, CONF_POLL_MINUTES: minutes}
+        self.hass.config_entries.async_update_entry(self.entry, options=options)
+        self.client.wake()
 
     async def _definition(self, product_key: str) -> dict[str, Any]:
         """Beschreibung laden; bei Ausfall die zuletzt gespeicherte verwenden."""
