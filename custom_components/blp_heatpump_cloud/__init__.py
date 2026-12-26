@@ -14,7 +14,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
 from .api import CloudClient, CloudError
-from .const import CONF_VERIFY_WS, DOMAIN
+from .const import CONF_POLL_MINUTES, CONF_VERIFY_WS, DEFAULT_POLL_MINUTES, DOMAIN
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -38,6 +38,8 @@ class Hub:
             self._definition,
             self._schedule,
             lambda: entry.async_start_reauth(hass),
+            # Wird laufend neu gelesen, Änderungen brauchen keinen Neustart.
+            lambda: 60 * entry.options.get(CONF_POLL_MINUTES, DEFAULT_POLL_MINUTES),
         )
 
     async def _definition(self, product_key: str) -> dict[str, Any]:

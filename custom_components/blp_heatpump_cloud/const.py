@@ -2,6 +2,8 @@
 
 DOMAIN = "blp_heatpump_cloud"
 CONF_VERIFY_WS = "verify_ws"
+CONF_POLL_MINUTES = "poll_minutes"
+DEFAULT_POLL_MINUTES = 5  # 0 = dauerhaft verbunden
 
 HTTP_BASE = "https://m2m.sprsun.com"
 # Die App nutzt die IP 8.209.110.180; der Hostname zeigt auf dieselbe Adresse

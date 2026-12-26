@@ -15,6 +15,9 @@ async def async_get_config_entry_diagnostics(
     client = entry.runtime_data.client
     return {
         "connected": client.connected,
+        "available": client.available,
+        "options": dict(entry.options),
+        "traffic_bytes": client.traffic,
         "last_error": client.last_error,
         "messages": dict(client.messages),
         "writes": list(client.writes),

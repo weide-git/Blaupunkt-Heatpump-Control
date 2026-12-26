@@ -8,8 +8,14 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -18,7 +24,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import AuthError, CertificateError, CloudClient, CloudError
-from .const import CONF_VERIFY_WS, DOMAIN
+from .const import CONF_POLL_MINUTES, CONF_VERIFY_WS, DEFAULT_POLL_MINUTES, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -33,6 +39,11 @@ USER_SCHEMA = vol.Schema(
 
 class BlpConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return BlpOptionsFlow()
 
     async def _check(self, data: dict[str, Any]) -> dict[str, str]:
         client = CloudClient(
@@ -90,4 +101,23 @@ class BlpConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD}),
             errors=errors,
+        )
+
+
+class BlpOptionsFlow(OptionsFlow):
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_POLL_MINUTES, DEFAULT_POLL_MINUTES)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_POLL_MINUTES, default=current): vol.All(
+                        vol.Coerce(int), vol.Range(min=0, max=15)
+                    )
+                }
+            ),
         )

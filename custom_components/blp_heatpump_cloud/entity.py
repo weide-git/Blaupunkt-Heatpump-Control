@@ -40,7 +40,7 @@ class BlpEntity(Entity):
 
     @property
     def available(self) -> bool:
-        return self.hub.client.connected and self.device.online
+        return self.hub.client.available and self.device.online
 
     async def _write(self, name: str, value: int | float) -> None:
         try:

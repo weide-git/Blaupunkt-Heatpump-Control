@@ -71,4 +71,4 @@ class OnlineSensor(BlpEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.hub.client.connected and self.device.online
+        return self.hub.client.available and self.device.online

@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfInformation, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -58,6 +58,7 @@ def build(hub: Hub, device: Device) -> Iterable[BlpEntity]:
         yield SpreadSensor(hub, device, "spread")
     yield FaultSensor(hub, device, "fault_text")
     yield LastDataSensor(hub, device, "last_data")
+    yield TrafficSensor(hub, device, "traffic")
 
 
 async def async_setup_entry(
@@ -145,3 +146,22 @@ class LastDataSensor(BlpEntity, SensorEntity):
     def native_value(self) -> datetime | None:
         last = self.device.last_data
         return datetime.fromtimestamp(int(last), UTC) if last else None
+
+
+class TrafficSensor(BlpEntity, SensorEntity):
+    """Geschätztes Datenvolumen des Plugins seit dem Start."""
+
+    _attr_name = "Datenvolumen geschätzt"
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_native_unit_of_measurement = UnitOfInformation.MEGABYTES
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 1
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self) -> float:
+        return round(self.hub.client.traffic / 1e6, 2)

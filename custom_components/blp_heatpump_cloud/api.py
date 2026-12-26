@@ -29,6 +29,14 @@ MAX_BACKOFF = 300
 WRITE_TIMEOUT = 30
 PENDING_SECONDS = 300
 PENDING_REREAD_SECONDS = 30
+# Abfrage im Intervall: auf die zweite Meldung warten, denn die erste kann ein
+# älterer, in der Cloud zwischengespeicherter Stand sein.
+CYCLE_PUSHES = 2
+CYCLE_SECONDS = 25
+CYCLE_FAIL_SECONDS = 60
+# Grobe Zuschläge für das geschätzte Datenvolumen (TCP/TLS).
+MESSAGE_OVERHEAD = 150
+CONNECT_OVERHEAD = 7000
 
 
 class CloudError(Exception):
@@ -91,6 +99,7 @@ class CloudClient:
         load_definition: Callable[[str], Awaitable[dict[str, Any]]] | None = None,
         on_update: Callable[[], None] = lambda: None,
         on_auth_failed: Callable[[], None] = lambda: None,
+        poll_seconds: Callable[[], int] = lambda: 0,
         http_base: str = HTTP_BASE,
         ws_url: str = WS_URL,
     ) -> None:
@@ -102,6 +111,13 @@ class CloudClient:
         self._load_definition = load_definition or self.fetch_definition
         self._on_update = on_update
         self._on_auth_failed = on_auth_failed
+        self._poll_seconds = poll_seconds
+        self._wake = asyncio.Event()
+        self._writers = 0
+        self._pushes: Counter[str] = Counter()
+        self._closing = False
+        self._last_cycle: float | None = None
+        self.traffic = 0
         self._http = http_base
         self._ws_url = ws_url
         self._uid: Any = None
@@ -117,6 +133,16 @@ class CloudClient:
         self._write: _Write | None = None
         self.writes: deque[str] = deque(maxlen=20)
 
+    @property
+    def available(self) -> bool:
+        """Verbunden oder im Intervallbetrieb vor kurzem erfolgreich abgefragt."""
+        if self.connected:
+            return True
+        poll = self._poll_seconds()
+        if not poll or self._last_cycle is None:
+            return False
+        return time.monotonic() - self._last_cycle < max(3 * poll, 900)
+
     async def login(self) -> None:
         try:
             async with asyncio.timeout(20):
@@ -129,6 +155,7 @@ class CloudClient:
                     if response.status >= 500:
                         raise CloudError(f"Login: HTTP {response.status}")
                     body = await response.json(content_type=None)
+                    self.traffic += CONNECT_OVERHEAD
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise CloudError(f"Login nicht möglich: {type(err).__name__}") from err
         if not isinstance(body, dict):
@@ -149,7 +176,9 @@ class CloudClient:
         try:
             async with asyncio.timeout(30), self._session.get(url) as response:
                 response.raise_for_status()
-                body = await response.json(content_type=None)
+                raw = await response.read()
+                self.traffic += len(raw) + CONNECT_OVERHEAD
+                body = json.loads(raw)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise CloudError(f"Gerätebeschreibung: {type(err).__name__}") from err
         if not isinstance(body, dict) or "addrs" not in body:
@@ -196,7 +225,10 @@ class CloudClient:
                     await self.login()
                     rejected = 0
                 await self._connection()
-                pause = delay
+                # Kehrt nur nach einer vollständigen Abfrage im Intervall zurück.
+                delay = 5
+                await self._pause(self._poll_seconds())
+                continue
             except AuthError as err:
                 rejected += 1
                 self._note(err)
@@ -221,7 +253,43 @@ class CloudClient:
                 delay = 5
             else:
                 delay = min(delay * 2, MAX_BACKOFF)
-            await asyncio.sleep(pause)
+            self._on_update()
+            await self._pause(pause)
+
+    async def _pause(self, seconds: float) -> None:
+        """Warten; ein Schreibvorgang beendet die Pause sofort."""
+        if not self._writers:
+            self._wake.clear()
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(seconds):
+                await self._wake.wait()
+
+    async def _cycle(self) -> None:
+        """Im Intervallbetrieb nach der Abfrage abmelden und trennen."""
+        started = time.monotonic()
+        while True:
+            await asyncio.sleep(0.5)
+            if not self._poll_seconds():
+                started = time.monotonic()
+                continue
+            age = time.monotonic() - started
+            online = [d for d in self.devices.values() if d.online]
+            fewest = min((self._pushes[d.key] for d in online), default=CYCLE_PUSHES)
+            ready = self._listed and (
+                fewest >= CYCLE_PUSHES or (fewest and age > CYCLE_SECONDS)
+            )
+            busy = self._writers or any(d.pending for d in self.devices.values())
+            if busy or not (ready or age > CYCLE_FAIL_SECONDS):
+                continue
+            self._closing = True
+            if ready:
+                with contextlib.suppress(CloudError):
+                    for device in online:
+                        await self._subscribe(device, False)
+                self._last_cycle = time.monotonic()
+            if self._ws:
+                await self._ws.close()
+            return
 
     def _note(self, err: Exception) -> None:
         if str(err) != self.last_error:
@@ -237,8 +305,15 @@ class CloudClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudError(f"Datenserver: {type(err).__name__}") from err
         self._ws = ws
+        self.traffic += CONNECT_OVERHEAD
         self._subscribed.clear()
-        helper = asyncio.create_task(self._keepalive())
+        self._pushes.clear()
+        self._listed = self._closing = False
+        cycle_before = self._last_cycle
+        helpers = [
+            asyncio.create_task(self._keepalive()),
+            asyncio.create_task(self._cycle()),
+        ]
         try:
             await self._send(
                 {
@@ -260,7 +335,10 @@ class CloudClient:
                 except TimeoutError as err:
                     raise CloudError("Datenserver antwortet nicht mehr") from err
                 if message.type not in (aiohttp.WSMsgType.TEXT, aiohttp.WSMsgType.BINARY):
+                    if self._closing and self._last_cycle != cycle_before:
+                        return
                     raise CloudError("Verbindung vom Datenserver beendet")
+                self.traffic += len(message.data) + MESSAGE_OVERHEAD
                 try:
                     content = json.loads(message.data)
                 except ValueError:
@@ -270,8 +348,9 @@ class CloudClient:
         except aiohttp.ClientError as err:
             raise CloudError(f"Datenserver: {type(err).__name__}") from err
         finally:
-            helper.cancel()
-            await asyncio.gather(helper, return_exceptions=True)
+            for helper in helpers:
+                helper.cancel()
+            await asyncio.gather(*helpers, return_exceptions=True)
             self._ws = None
             self.connected = False
             self._fail_write("Verbindung während des Schreibens verloren")
@@ -284,11 +363,13 @@ class CloudClient:
         if self._ws is None or self._ws.closed:
             raise CloudError("Nicht verbunden")
         try:
-            await self._ws.send_str(json.dumps(message))
+            text = json.dumps(message)
+            self.traffic += len(text) + MESSAGE_OVERHEAD
+            await self._ws.send_str(text)
         except (aiohttp.ClientError, ConnectionError) as err:
             raise CloudError("Senden fehlgeschlagen") from err
 
-    async def _subscribe(self, device: Device) -> None:
+    async def _subscribe(self, device: Device, status: bool = True) -> None:
         self._subscribed[device.key] = time.monotonic()
         await self._send(
             {
@@ -297,7 +378,7 @@ class CloudClient:
                 "device_mac": device.mac,
                 "device_key": device.key,
                 "product_key": device.product_key,
-                "status": True,
+                "status": status,
             }
         )
 
@@ -307,15 +388,34 @@ class CloudClient:
         Die Cloud liefert den neuen Wert oft erst nach einer Minute. Bis dahin
         gilt er als ausstehend und wird im Hintergrund geprüft.
         """
-        async with self._write_lock:
-            old = device.data.get(name)
-            try:
-                await self._write_once(device, name, value)
-            except WriteError as err:
-                self._log_write(f"{name}: {old} -> {value} FEHLER: {err}")
-                _LOGGER.warning("Schreiben von %s = %s: %s", name, value, err)
-                raise
-            self._log_write(f"{name}: {old} -> {value} angenommen")
+        self._writers += 1
+        self._wake.set()
+        try:
+            async with self._write_lock:
+                old = device.data.get(name)
+                try:
+                    await self._ensure_connected(device)
+                    await self._write_once(device, name, value)
+                except WriteError as err:
+                    self._log_write(f"{name}: {old} -> {value} FEHLER: {err}")
+                    _LOGGER.warning("Schreiben von %s = %s: %s", name, value, err)
+                    raise
+                self._log_write(f"{name}: {old} -> {value} angenommen")
+        finally:
+            self._writers -= 1
+
+    async def _ensure_connected(self, device: Device) -> None:
+        """Im Intervallbetrieb für das Schreiben eine Verbindung aufbauen."""
+        if not self._poll_seconds():
+            return
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(WRITE_TIMEOUT):
+                while (
+                    not self.connected
+                    or self._closing
+                    or device.key not in self._subscribed
+                ):
+                    await asyncio.sleep(0.1)
 
     def _check_pending(self, device: Device) -> None:
         now = time.monotonic()
@@ -338,7 +438,7 @@ class CloudClient:
         self.writes.append(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}")
 
     async def _write_once(self, device: Device, name: str, value: int | float) -> None:
-        if not self.connected or not device.online:
+        if not self.connected or self._closing or not device.online:
             raise WriteError("Wärmepumpe ist nicht verbunden")
         done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._write = _Write(device, name, value, done)
@@ -459,6 +559,7 @@ class CloudClient:
         self._check_pending(device)
         device.online = True
         device.last_data = time.time()
+        self._pushes[device.key] += 1
         self._subscribed[device.key] = time.monotonic()
         if "alarm_status" in message:
             device.alarm = _number(message["alarm_status"], 0) == 1
