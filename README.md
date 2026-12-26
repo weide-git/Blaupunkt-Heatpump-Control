@@ -2,7 +2,7 @@
 
 Holt die Daten der Wärmepumpe mit dem Konto der App „BLP Heat Pump“ direkt aus der SPRSUN-Cloud. Am WLAN-Modul muss nichts geändert werden.
 
-**Stand 0.3.0:** Lesen läuft mit einer echten Anlage, Schreiben ist dort mit P01 erprobt. Die Warmwasser-Einstellungen sind nur simuliert getestet. Beides ist der App (Paket com.blp.common) nachgebildet. Es ist keine offizielle Schnittstelle; ändert der Hersteller etwas, kann die Integration ausfallen.
+**Stand 0.3.1:** Lesen läuft mit einer echten Anlage, Schreiben ist dort mit P01 erprobt. Die Warmwasser-Einstellungen sind nur simuliert getestet. Beides ist der App (Paket com.blp.common) nachgebildet. Es ist keine offizielle Schnittstelle; ändert der Hersteller etwas, kann die Integration ausfallen.
 
 ## Installation
 
@@ -43,8 +43,15 @@ Nur für den SPRSUN-eigenen Regler. Andere Parameter sind nicht schreibbar.
 - Die letzten 20 Schreibvorgänge seit dem Start stehen in der Diagnosedatei.
 - Beim Ausschalten im Winter an den Frostschutz der Außenleitungen denken.
 
+## Datenvolumen (ab 0.3.1)
+
+Die Integration fragt die Cloud standardmäßig alle 5 Minuten ab und trennt sich dazwischen. Unter „Konfigurieren“ sind 1 bis 15 Minuten möglich, 0 hält die Verbindung dauerhaft offen (etwa alle 10 Sekunden neue Werte). Einstellungen werden immer sofort gesendet.
+
+Geschätzt je Monat: 100 bis 200 MB bei 5 Minuten, 35 bis 70 MB bei 15 Minuten, 0,5 bis 2 GB bei Dauerverbindung. Der Sensor „Datenvolumen geschätzt“ zählt mit. Der Verkehr des WLAN-Moduls der Wärmepumpe ist darin nicht enthalten.
+
 ## Änderungen
 
+- **0.3.1:** Einstellbares Abfrageintervall und Sensor für das Datenvolumen.
 - **0.3.0:** Heizmodus P06, Warmwasser-Einstellungen und -Frequenzen, Anzeige der SG-Ready-Signale.
 - **0.2.1:** Kein Fehlalarm mehr, wenn die Cloud den neuen Wert verzögert liefert.
 - **0.2.0:** Schreibzugriff mit Grenzen und Rückprüfung, Anzeige von E01 bis E04.
