@@ -14,7 +14,9 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     client = entry.runtime_data.client
     return {
+        "source": entry.runtime_data.source,
         "connected": client.connected,
+        "log": list(getattr(client, "log", [])),
         "available": client.available,
         "options": dict(entry.options),
         "traffic_bytes": client.traffic,

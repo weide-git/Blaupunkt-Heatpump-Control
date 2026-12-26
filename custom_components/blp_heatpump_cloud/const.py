@@ -2,6 +2,10 @@
 
 DOMAIN = "blp_heatpump_cloud"
 CONF_VERIFY_WS = "verify_ws"
+CONF_SOURCE = "source"
+SOURCE_CLOUD = "cloud"
+SOURCE_LOCAL = "local"
+SOURCE_LOCAL_APP = "local_app"
 CONF_POLL_MINUTES = "poll_minutes"
 DEFAULT_POLL_MINUTES = 5  # 0 = dauerhaft verbunden
 
