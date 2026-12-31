@@ -2,7 +2,7 @@
 
 Holt die Daten der Wärmepumpe mit dem Konto der App „BLP Heat Pump“ aus der SPRSUN-Cloud oder ab 0.4.0 direkt vom WLAN-Modul im eigenen Netz. Für den Cloud-Betrieb muss am Modul nichts geändert werden, für den lokalen Betrieb eine Adresse (siehe [Lokaler Betrieb](#lokaler-betrieb-ab-040)).
 
-**Stand 0.4.0:** Lesen über die Cloud läuft mit einer echten Anlage, Schreiben ist dort mit P01 erprobt. Der lokale Betrieb ist mit einem Mitschnitt dieser Anlage und einem nachgebildeten Modul getestet. Die Warmwasser-Einstellungen sind nur simuliert getestet. Beides ist der App (Paket com.blp.common) nachgebildet. Es ist keine offizielle Schnittstelle; ändert der Hersteller etwas, kann die Integration ausfallen.
+**Stand 0.4.1:** Lesen über die Cloud läuft mit einer echten Anlage, Schreiben ist dort mit P01 erprobt. Der lokale Betrieb ist mit einem Mitschnitt dieser Anlage und einem nachgebildeten Modul getestet. Die Warmwasser-Einstellungen sind nur simuliert getestet. Beides ist der App (Paket com.blp.common) nachgebildet. Es ist keine offizielle Schnittstelle; ändert der Hersteller etwas, kann die Integration ausfallen.
 
 ## Installation
 
@@ -78,13 +78,15 @@ Nur für den SPRSUN-eigenen Regler. Andere Parameter sind nicht schreibbar.
 | P05 Schaltdifferenz Warmwasser | 2 bis 10 K |
 | P06 Heizmodus | Heizung, Heizung und Warmwasser, Nur Warmwasser |
 | P07 Modus | Normal, Energiesparmodus, Nacht |
+| E01 bis E04 Eco-Außentemperaturen (Heizung) | -25 bis 20 °C, aufsteigend |
 | E13 bis E16 Eco-Heiztemperaturen | 20 bis 50 °C, höchstens F54 |
 | R42 bis R49 Eco-Heizfrequenzen | 30 bis 110 Hz |
 | E17 bis E20 Eco-Warmwassertemperaturen | 20 bis 55 °C, höchstens F54 |
 | R00 bis R03, R30 bis R33 Warmwasserfrequenzen (Normal) | 30 bis 110 Hz |
 | R34 bis R41 Eco-Warmwasserfrequenzen | 30 bis 110 Hz |
 
-- E01 bis E08 (Außentemperaturen der Eco-Kurven) werden nur angezeigt.
+- E01 bis E04 gehören paarweise zu E13 bis E16: Bei Außentemperatur E01 gilt Heiztemperatur E13 und so weiter. Beim Verschieben auf die Reihenfolge achten, jeder Wert muss wärmer sein als der vorige.
+- E05 bis E08 (Außentemperaturen der Eco-Warmwasserkurve) werden nur angezeigt.
 - Einen Heizmodus mit Warmwasser erst wählen, wenn der Warmwasserkreis angeschlossen und der Speicherfühler gesetzt ist.
 - SG-Ready (nur neuere Regler): Die beiden Signale sind Kontakte an der Wärmepumpe und werden nur angezeigt. Die Funktion selbst lässt sich mit dem standardmäßig deaktivierten Schalter „SG-Ready-Funktion“ freigeben.
 - Nimmt die Wärmepumpe eine Änderung nicht an, zeigt Home Assistant sofort einen Fehler. Die Cloud liefert den neuen Wert oft erst nach etwa einer Minute. Bis dahin zeigt das Feld den gesendeten Wert; kommt er nach 5 Minuten nicht zurück, springt es auf den alten Wert und eine Warnung steht im Protokoll.
@@ -101,6 +103,7 @@ Geschätzt je Monat: 100 bis 200 MB bei 5 Minuten, 35 bis 70 MB bei 15 Minuten, 
 
 ## Änderungen
 
+- **0.4.1:** E01 bis E04 (Außentemperaturen der Eco-Heizkurve) einstellbar.
 - **0.4.0:** Lokaler Betrieb ohne Cloud oder parallel zur App, Auswahl „Datenquelle“.
 - **0.3.2:** Schieberegler „Abfrageintervall“ am Gerät.
 - **0.3.1:** Einstellbares Abfrageintervall und Sensor für das Datenvolumen.
