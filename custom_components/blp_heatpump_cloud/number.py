@@ -7,11 +7,12 @@ from collections.abc import Iterable
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import BlpConfigEntry, Hub
 from .api import Device
-from .controls import HEAT_LIMIT, NUMBERS, NumberControl
+from .controls import ECO_OUTSIDE, HEAT_LIMIT, NUMBERS, NumberControl
 from .definition import is_chico
 from .entity import BlpEntity, add_dynamic
 from .sensor import number
@@ -82,6 +83,22 @@ class ControlNumber(BlpEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         step = self._control.step
         value = round(value / step) * step
+        self._check_order(value)
         await self._write(
             self._control.name, int(value) if value == int(value) else value
         )
+
+    def _check_order(self, value: float) -> None:
+        """Die Stützpunkte der Eco-Kurve müssen von kalt nach warm steigen."""
+        if self._control.name not in ECO_OUTSIDE:
+            return
+        own = ECO_OUTSIDE.index(self._control.name)
+        for i, name in enumerate(ECO_OUTSIDE):
+            other = number(self.device.setting(name))
+            if other is None or i == own:
+                continue
+            if (i < own and other >= value) or (i > own and other <= value):
+                relation = "über" if i < own else "unter"
+                raise HomeAssistantError(
+                    f"E{own + 1:02d} muss {relation} E{i + 1:02d} ({other:g} °C) liegen."
+                )
