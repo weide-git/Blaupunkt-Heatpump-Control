@@ -8,6 +8,8 @@ POWER = "power"
 SG_READY = "0x0346"
 # F54: am Regler eingestellte Obergrenze für Heizwasser.
 HEAT_LIMIT = "0x01B8"
+# E01 bis E04: Außentemperaturen der Eco-Heizkurve, müssen aufsteigend sein.
+ECO_OUTSIDE = ("0x0169", "0x016A", "0x016B", "0x016C")
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,12 @@ NUMBERS = (
         20, 55, 0.5, "°C", True,
     ),
     NumberControl("0x00C8", "P05 Schaltdifferenz Warmwasser", 2, 10, 1, "K"),
+    *(
+        NumberControl(
+            name, f"E{i:02d} Eco-Außentemperatur {i} einstellen", -25, 20, 1, "°C"
+        )
+        for i, name in enumerate(ECO_OUTSIDE, 1)
+    ),
     *(
         NumberControl(
             f"0x{0x0175 + i:04X}", f"E{13 + i} Eco-Heiztemperatur {i + 1}",
